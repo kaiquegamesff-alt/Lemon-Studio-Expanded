@@ -1,0 +1,80 @@
+name: Build Fork AppImage (Linux)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - linux-fl-features
+
+permissions:
+  contents: write
+
+jobs:
+  build-appimage:
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_TERM_COLOR: always
+      # Pula a compilação extra de VST3/CLAP avulsos (os plugins já ficam embutidos no app)
+      OPENSTUDIO_NO_PLUGIN_BUILD: "1"
+
+    steps:
+      - name: Baixar código do fork
+        uses: actions/checkout@v4
+
+      - name: Instalar dependências de áudio e janela (Linux)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config curl file \
+            libasound2-dev libjack-jackd2-dev libpipewire-0.3-dev \
+            libclang-dev libssl-dev libfontconfig1-dev \
+            libx11-dev libxcursor-dev libxi-dev libxrandr-dev \
+            libxkbcommon-dev libwayland-dev libgl1-mesa-dev libgtk-3-dev \
+            libfuse2
+
+      - name: Instalar Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache do Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lemon-linux-release
+
+      - name: Compilar Lemon Studio (release)
+        run: cargo build -p lemonstudio --release --locked
+
+      - name: Empacotar AppImage
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          cp target/release/lemonstudio AppDir/usr/bin/lemonstudio
+          chmod +x AppDir/usr/bin/lemonstudio
+
+          cat <<'EOF' > AppDir/lemonstudio.desktop
+          [Desktop Entry]
+          Name=Lemon Studio (Fork)
+          Exec=lemonstudio
+          Icon=lemonstudio
+          Type=Application
+          Categories=AudioVideo;Audio;Music;
+          EOF
+          cp AppDir/lemonstudio.desktop AppDir/usr/share/applications/lemonstudio.desktop
+
+          # Usa um ícone PNG do repo se existir; senão cria fallback mínimo
+          ICON=$(find . -maxdepth 4 -iname "*icon*.png" | head -n 1)
+          if [ -n "$ICON" ]; then
+            cp "$ICON" AppDir/usr/share/icons/hicolor/256x256/apps/lemonstudio.png
+            cp "$ICON" AppDir/lemonstudio.png
+          else
+            printf '\x89PNG\r\n\x1a\n' > AppDir/lemonstudio.png
+          fi
+
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir LemonStudio-Fork-x86_64.AppImage
+
+      - name: Publicar artifact do AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: LemonStudio-Fork-AppImage
+          path: LemonStudio-Fork-x86_64.AppImage
+          retention-days: 14
