@@ -153,7 +153,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let tab = l.tab;
     let lemon = super::lemon(ui);
     ui.c.fill_rect(tab, t.window_title);
-    let green = t.note_top.mix(t.note_bottom, 0.6);
+    let active_slot = piano::active_color(s);
+    let green = piano::note_color_rgb(active_slot)
+        .lmap_or_else(|| t.note_top.mix(t.note_bottom, 0.6), Color::rgb);
+
     if lemon {
         // Lemon (spec: ui/lemon-design.md §6): a rounded colour tile instead of the slanted tab.
         ui.c.fill_rrect(Rect::new(tab.x + 3.0, tab.y + 3.0, tab.w - 6.0, tab.h - 6.0), lk::r_btn(t), green);
@@ -246,6 +249,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         } else {
             (t.note_top, t.note_bottom, t.note_rim, t.note_text)
         };
+
         let body = Rect::new(nr.x + 1.0, nr.y + 1.0, (nr.w - 2.0).max(1.0), nr.h - 2.0);
         if lemon {
             // Rounded-square notes: rim, then the body as a soft top-light gradient.
