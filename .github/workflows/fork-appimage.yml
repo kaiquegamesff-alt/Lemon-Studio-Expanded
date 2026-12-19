@@ -48,12 +48,7 @@ jobs:
           mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
           cp target/release/lemonstudio AppDir/usr/bin/lemonstudio
           chmod +x AppDir/usr/bin/lemonstudio
-                - name: Empacotar AppImage
-        run: |
-          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
-          cp target/release/lemonstudio AppDir/usr/bin/lemonstudio
-          chmod +x AppDir/usr/bin/lemonstudio
-
+                - name: Empacotar AppImage     
           # Ponto de entrada obrigatório do AppImage
           cat <<'EOF' > AppDir/AppRun
           #!/bin/sh
