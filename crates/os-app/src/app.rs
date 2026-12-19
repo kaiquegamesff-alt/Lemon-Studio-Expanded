@@ -8177,6 +8177,7 @@ impl App {
         }
 
         // Alt+C: paint selected notes with the active colour (or cycle colour if none selected), as in FL.
+        let s = &self.state;
         if s.shown(Win::PianoRoll)
             && s.menu_open.is_none()
             && !s.settings.open
