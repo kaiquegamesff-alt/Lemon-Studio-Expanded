@@ -598,6 +598,68 @@ pub fn toggle_new_type(s: &mut State, slide: bool) -> bool {
     on
 }
 
+/// Cor ativa (0..=15) que as novas notas herdam da última nota clicada/editada.
+pub fn active_color(s: &State) -> u8 {
+    s.piano.last_controls.map_or(0, |n| n.group & 0x0f)
+}
+
+/// Avança a cor ativa das notas (0..=15 -> 0) e retorna o novo slot.
+pub fn cycle_active_color(s: &mut State) -> u8 {
+    let mut n = s.piano.last_controls.unwrap_or_else(|| Note::step(0, 0));
+    let next = (n.group.wrapping_add(1)) & 0x0f;
+    n.group = (n.group & !0x0f) | next;
+    s.piano.last_controls = Some(n);
+    next
+}
+
+/// Aplica a cor ativa (0..=15) nas notas selecionadas do canal atual (com Undo).
+/// Retorna quantas notas foram recoloridas.
+pub fn apply_active_color_to_selection(s: &mut State) -> usize {
+    let Some(ch) = channel(s) else { return 0 };
+    let sel = s.piano.selection(s.pattern(), Some(ch));
+    if sel.is_empty() {
+        return 0;
+    }
+    let color = active_color(s);
+    snapshot_as(&mut s.session, "Piano roll note color");
+    let p = pattern_mut(&mut s.session);
+    let mut changed = 0;
+    for i in sel {
+        if let Some(n) = p.notes.get_mut(i) {
+            n.group = (n.group & !0x0f) | color;
+            changed += 1;
+        }
+    }
+    if changed > 0 {
+        s.session.dirty = true;
+    }
+    changed
+}
+
+/// Paleta de 16 cores de nota estilo FL Studio (slot 0 = cor padrão do tema).
+pub fn note_color_rgb(slot: u8) -> Option<u32> {
+    match slot & 0x0f {
+        0 => None,
+        1 => Some(0x9ec9a6),  // Verde suave
+        2 => Some(0x7ac3d8),  // Ciano
+        3 => Some(0x7b9ee0),  // Azul
+        4 => Some(0x9d86e3),  // Roxo
+        5 => Some(0xd182d9),  // Magenta
+        6 => Some(0xe37da3),  // Rosa
+        7 => Some(0xe3847d),  // Vermelho coral
+        8 => Some(0xe3a87d),  // Laranja
+        9 => Some(0xe0cb7b),  // Amarelo
+        10 => Some(0xb7d97a), // Verde lima
+        11 => Some(0x7ad99c), // Menta
+        12 => Some(0x7ad9c8), // Turquesa
+        13 => Some(0x8db2cf), // Azul acinzentado
+        14 => Some(0xb8a3d9), // Lavanda
+        15 => Some(0xc9b49a), // Areia / bege
+        _ => None,
+    }
+}
+
+
 /// Delete notes by index.
 pub fn delete(s: &mut State, mut idx: Vec<usize>) {
     idx.sort_unstable();
