@@ -153,7 +153,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let tab = l.tab;
     let lemon = super::lemon(ui);
     ui.c.fill_rect(tab, t.window_title);
-    let green = t.note_top.mix(t.note_bottom, 0.6);
+    let active_slot = piano::active_color(s);
+    let green = piano::note_color_rgb(active_slot)
+        .map_or_else(|| t.note_top.mix(t.note_bottom, 0.6), Color::rgb);
+
     if lemon {
         // Lemon (spec: ui/lemon-design.md §6): a rounded colour tile instead of the slanted tab.
         ui.c.fill_rrect(Rect::new(tab.x + 3.0, tab.y + 3.0, tab.w - 6.0, tab.h - 6.0), lk::r_btn(t), green);
@@ -198,10 +201,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         ],
         ink_of(slide_on, slide_hov),
     );
-    // Note colours: not available yet, greyed out.
+    // Note colours: click to cycle the active FL-style colour (1..=16); Alt+C paints selected notes.
     let colours = Rect::new(tab.x, tab.y, (tab.w - 20.0).max(0.0), tab.h);
-    ui.off(colours, "Note color");
-    ui.veil(colours, t.window_title);
+    let tip = format!("Note color {}/16 (click: next color, Alt+C: paint selection)", active_slot + 1);
+    ui.hit(colours, Action::PianoColorCycle, tip);
+
 
     overview(ui, s, &l, &g, notes, ch);
     // A time-signature marker shows its signature (spec: ui/pattern-time-signature.md §2).
@@ -243,9 +247,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         } else if n.muted() {
             // Muted (§9): grey body, measured from FL.
             (ui.t.s(0x6d7276), ui.t.s(0x63686c), ui.t.s(0x474a4d), ui.t.tx(0xc4c8cc))
+        } else if let Some(rgb) = piano::note_color_rgb(n.group) {
+            let base = Color::rgb(rgb);
+            (base.shade(0.16), base.shade(-0.08), base.shade(-0.34), base.shade(-0.55))
         } else {
             (t.note_top, t.note_bottom, t.note_rim, t.note_text)
         };
+
         let body = Rect::new(nr.x + 1.0, nr.y + 1.0, (nr.w - 2.0).max(1.0), nr.h - 2.0);
         if lemon {
             // Rounded-square notes: rim, then the body as a soft top-light gradient.
