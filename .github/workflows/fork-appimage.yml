@@ -48,6 +48,43 @@ jobs:
           mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
           cp target/release/lemonstudio AppDir/usr/bin/lemonstudio
           chmod +x AppDir/usr/bin/lemonstudio
+                - name: Empacotar AppImage
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          cp target/release/lemonstudio AppDir/usr/bin/lemonstudio
+          chmod +x AppDir/usr/bin/lemonstudio
+
+          # Ponto de entrada obrigatório do AppImage
+          cat <<'EOF' > AppDir/AppRun
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/bin/lemonstudio" "$@"
+          EOF
+          chmod a+rx AppDir/AppRun
+
+          cat <<'EOF' > AppDir/lemonstudio.desktop
+          [Desktop Entry]
+          Name=Lemon Studio (Fork)
+          Exec=lemonstudio
+          Icon=lemonstudio
+          Type=Application
+          Categories=AudioVideo;Audio;Music;
+          EOF
+          cp AppDir/lemonstudio.desktop AppDir/usr/share/applications/lemonstudio.desktop
+
+          # Usa um ícone PNG do repo se existir; senão cria fallback mínimo
+          ICON=$(find . -maxdepth 4 -iname "*icon*.png" | head -n 1)
+          if [ -n "$ICON" ]; then
+            cp "$ICON" AppDir/usr/share/icons/hicolor/256x256/apps/lemonstudio.png
+            cp "$ICON" AppDir/lemonstudio.png
+          else
+            printf '\x89PNG\r\n\x1a\n' > AppDir/lemonstudio.png
+          fi
+
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir LemonStudio-Fork-x86_64.AppImage
+
 
           cat <<'EOF' > AppDir/lemonstudio.desktop
           [Desktop Entry]
