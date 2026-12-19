@@ -299,6 +299,8 @@ pub enum Action {
     PianoToolsMenu,
     /// The colour tab's Slide (`true`) or Portamento toggle: the type of new notes (spec: ui/piano-note-properties.md §5).
     PianoNewType(bool),
+    /// The colour tab: cycle the active note colour (0..=15).
+    PianoColorCycle,
     /// Toolbar Snap to scale: left click toggles "Snap PR notes to scale", right click its menu (spec: ui/piano-scale-snap.md §1).
     PianoScaleSnap,
     /// Toolbar Stamp: the stamp menu (spec: ui/piano-chord-stamp.md §1).
@@ -8173,6 +8175,30 @@ impl App {
             }
             return;
         }
+
+        // Alt+C: paint selected notes with the active colour (or cycle colour if none selected), as in FL.
+        if s.shown(Win::PianoRoll)
+            && s.menu_open.is_none()
+            && !s.settings.open
+            && s.playlist.edit.is_none()
+            && alt
+            && !ctrl
+            && !self.shift
+            && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("c"))
+        {
+            let count = piano::apply_active_color_to_selection(&mut self.state);
+            self.state.message = Some(if count > 0 {
+                let slot = piano::active_color(&self.state) + 1;
+                format!("Note color {slot}/16 applied to {count} note(s)")
+            } else {
+                let next = piano::cycle_active_color(&mut self.state) + 1;
+                format!("Note color: {next}/16")
+            });
+            self.damage_piano();
+            self.invalidate();
+            return;
+        }
+
         // The piano roll's editing and tool keys (spec: ui/piano-roll.md §11, ui/piano-keys.md).
         let s = &self.state;
         if s.shown(Win::PianoRoll) && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && crate::piano_tools::key(self, key, ctrl, alt) {
@@ -9239,6 +9265,12 @@ impl App {
             Action::PianoNewType(slide) => {
                 let cmd = if slide { crate::piano_tools::NCmd::NewSlide } else { crate::piano_tools::NCmd::NewPorta };
                 self.state.message = crate::piano_tools::run(self, cmd);
+                self.invalidate();
+            }
+            Action::PianoColorCycle => {
+                let next = piano::cycle_active_color(s) + 1;
+                s.message = Some(format!("Note color: {next}/16"));
+                self.damage_piano();
                 self.invalidate();
             }
             Action::PianoScaleSnap => {
