@@ -48,7 +48,7 @@ pub fn chord_name(k: i32) -> String {
 pub fn works(m: M, v: &MiscVals) -> bool {
     match m {
         M::LevelPan | M::LevelVol | M::LevelModX | M::LevelModY => true,
-        M::PolyMax | M::PolySlide | M::Porta | M::Mono | M::TimeSwing | M::Cut | M::CutBy => true,
+        M::PolyMax | M::PolySlide | M::Porta | M::Mono | M::FullPorta | M::TimeSwing | M::Cut | M::CutBy => true,
         M::Root | M::Fine | M::MainPitch => true,
         M::AddKey => v.sampler,
         _ => false,
