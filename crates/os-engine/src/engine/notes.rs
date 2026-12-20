@@ -24,6 +24,7 @@ pub(super) struct Rules {
     pub max: u32,
     pub mono: bool,
     pub porta: bool,
+    pub full_porta: bool,
     /// Glide length in ticks ("The length of a glide").
     pub glide: u32,
     /// The group this channel's notes cut, and the group its voices belong to (0 = none).
@@ -52,6 +53,7 @@ impl Default for Rules {
             max: 0,
             mono: false,
             porta: false,
+            full_porta: false,
             glide: 0,
             cut: 0,
             cut_by: 0,
@@ -72,6 +74,7 @@ impl Rules {
             max: m.max_poly,
             mono: m.mono,
             porta: m.porta,
+            full_porta: m.full_porta,
             glide: crate::laws::glide_ticks(m.slide, ppq),
             cut: m.cut,
             cut_by: m.cut_by,
@@ -571,7 +574,7 @@ fn note_start(v: &mut Voices, r: &Rules, e: &Event, out: &mut Vec<(usize, u32, N
     let colour = usize::from(e.colour & 0x0F);
     match v.last[colour] {
         // The channel's setting and the note's own switch differ (spec: audio/note-rules.md "Portamento").
-        Some(last) if r.porta != e.porta && r.glide >= 1 && last != f32::from(key) => {
+            Some(last) if (r.full_porta || r.porta != e.porta) && r.glide >= 1 && last != f32::from(key) => {
             let from = last - f32::from(key);
             v.glides.push(Glide { key, now: from, step: -from / (r.glide + 1) as f32, left: r.glide + 1, at: e.off });
         }
