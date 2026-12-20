@@ -8259,6 +8259,29 @@ impl App {
             Key::Character(c) if ctrl && !alt && self.shift && c.eq_ignore_ascii_case("m") => self.act(Action::MenuItem(0, views::menus::FILE_EXPORT_MIDI)),
             // The record options (spec: ui/recording.md §3); a focused playlist or the piano roll took Ctrl+B / Ctrl+P
             // before this.
+            // Ctrl+B no Piano Roll: duplica a seleção (ou o canal todo) logo após o fim das notas, como no FL.
+            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("b") && self.state.shown(Win::PianoRoll) => {
+                let s = &mut self.state;
+                let idx = piano::targets(s);
+                if !idx.is_empty() {
+                    let notes = piano::notes(&s.session);
+                    let clip: Vec<os_model::Note> = idx.iter().filter_map(|&i| notes.get(i).copied()).collect();
+                    let min_pos = clip.iter().map(|n| n.position).min().unwrap_or(0);
+                    let max_end = clip.iter().map(|n| n.position + n.length.max(1)).max().unwrap_or(min_pos);
+                    let at = s.piano.range.map_or(max_end, |(_, end)| end);
+                    let offset = at.saturating_sub(min_pos);
+                    let shifted: Vec<os_model::Note> = clip.into_iter().map(|mut n| {
+                        n.position = n.position.saturating_add(offset);
+                        n
+                    }).collect();
+                    piano::snapshot_as(&mut s.session, "Piano roll duplicate");
+                    piano::paste(s, &shifted, at);
+                    s.session.dirty = true;
+                    s.message = Some(format!("Duplicated {} note(s)", shifted.len()));
+                    self.damage_piano();
+                }
+            }
+
             Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("i") => self.toggle_record_option(crate::record::Opt::Wait),
             Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("p") => self.toggle_record_option(crate::record::Opt::Precount),
             Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("b") => self.toggle_record_option(crate::record::Opt::Blend),
@@ -8285,6 +8308,29 @@ impl App {
                 piano::paste(&mut self.state, &clip, at);
                 self.state.session.dirty = true;
             }
+            // Ctrl+X: recortar notas selecionadas no Piano Roll (copia e apaga com Undo).
+            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("x") && self.state.shown(Win::PianoRoll) => {
+                let s = &mut self.state;
+                let sel = s.piano.selection(s.pattern(), piano::channel(s));
+                if !sel.is_empty() {
+                    let notes = piano::notes(&s.session);
+                    s.piano.clipboard = sel.iter().filter_map(|&i| notes.get(i).copied()).collect();
+                    piano::snapshot_as(&mut s.session, "Piano roll cut");
+                    let count = sel.len();
+                    piano::delete(s, sel);
+                    s.session.dirty = true;
+                    s.message = Some(format!("Cut {count} note(s)"));
+                    self.damage_piano();
+                }
+            }
+            // Ctrl+D: desmarcar todas as notas e limpar seleção de tempo da régua.
+            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("d") && self.state.shown(Win::PianoRoll) => {
+                self.state.piano.clear_selection();
+                self.state.piano.range = None;
+                self.state.message = Some("Selection cleared".into());
+                self.damage_piano();
+            }
+
             Key::Named(k @ (NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::ArrowUp | NamedKey::ArrowDown))
                 if self.state.shown(Win::PianoRoll) =>
             {
@@ -8292,7 +8338,7 @@ impl App {
             }
             // Delete: the selection, or with nothing selected every note of the channel (spec: ui/piano-keys.md §4
             // rule 3).
-            Key::Named(NamedKey::Delete) if self.state.shown(Win::PianoRoll) => {
+             Key::Named(NamedKey::Delete | NamedKey::Backspace) if self.state.shown(Win::PianoRoll) => {
                 let s = &mut self.state;
                 let idx = piano::targets(s);
                 if !idx.is_empty() {
