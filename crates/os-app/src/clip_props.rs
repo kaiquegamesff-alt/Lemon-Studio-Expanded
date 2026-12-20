@@ -14,6 +14,8 @@ use crate::playlist::{arr_edit, arr_mut, clips, source_kind, PickKind};
 /// The undo steps' names (spec: ui/audio-clip-pitch-reverse.md "What the owner sees").
 pub const PITCH_STEP: &str = "Pitch clips";
 pub const REVERSE_STEP: &str = "Reverse clips";
+pub const PAN_STEP: &str = "Pan clips";
+
 
 /// The selected clips that are audio clips (the keys and the Edit menu's entries act on them only, §1).
 pub fn selected_audio(s: &State) -> Vec<usize> {
@@ -67,6 +69,42 @@ pub fn reset_pitch(s: &mut State, idx: &[usize]) -> bool {
     set_pitches(s, idx, |_| 0)
 }
 
+/// Ajusta o pan dos clips `idx` em `delta` (-100 = esquerda .. 100 = direita). Um passo de Undo quando mudar.
+pub fn pan(s: &mut State, idx: &[usize], delta: i32) -> bool {
+    set_pans(s, idx, |c| i32::from(c.props.pan) + delta)
+}
+
+/// Reseta o pan dos clips `idx` para o centro (0).
+pub fn reset_pan(s: &mut State, idx: &[usize]) -> bool {
+    set_pans(s, idx, |_| 0)
+}
+
+fn set_pans(s: &mut State, idx: &[usize], to: impl Fn(&Clip) -> i32) -> bool {
+    let all = clips(&s.session);
+    let changes: Vec<(usize, Clip)> = idx
+        .iter()
+        .filter_map(|&i| {
+            let c = *all.get(i)?;
+            let mut n = c;
+            n.props.pan = to(&c).clamp(-100, 100) as i8;
+            (n != c).then_some((i, n))
+        })
+        .collect();
+    if changes.is_empty() {
+        return false;
+    }
+    arr_edit(s, PAN_STEP, |s| {
+        let arr = arr_mut(&mut s.session);
+        for (i, n) in changes {
+            if let Some(c) = arr.clips.get_mut(i) {
+                c.props = n.props;
+            }
+        }
+    });
+    true
+}
+
+
 /// Switches Reverse of clips `idx`: every one to the opposite of the first's state, so a mixed selection ends up
 /// alike (spec: ui/audio-clip-pitch-reverse.md "Several clips"). True when there was one.
 pub fn reverse(s: &mut State, idx: &[usize]) -> bool {
@@ -103,6 +141,12 @@ pub fn menu_items(c: &Clip, i: usize) -> Vec<crate::playlist::PItem> {
     ];
     if c.pitch_cents() != 0 {
         items.insert(3, PItem::new("Reset pitch", Cmd::ClipResetPitch(i)));
+        items.push(PItem::new("Pan left (-10%)", Cmd::ClipPan(i, -10)));
+        items.push(PItem::new("Pan right (+10%)", Cmd::ClipPan(i, 10)));
+    if c.props.pan != 0 {
+        items.push(PItem::new(format!("Reset pan ({:+}%)", c.props.pan), Cmd::ClipResetPan(i)));
+    }
+
     }
     items
 }
