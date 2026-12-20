@@ -452,6 +452,10 @@ pub enum Cmd {
     ClipReverse(usize),
     /// The clip menu's Reset pitch.
     ClipResetPitch(usize),
+    /// The clip menu's Pan entries: delta in percent (-100..=100).
+    ClipPan(usize, i32),
+    ClipResetPan(usize),
+
     /// A fade, tension or gain handle's menu entry (spec: ui/playlist-fades-gain.md).
     Handle(usize, crate::clip_handles::HCmd),
     /// Edit ▸ Automatic crossfades (spec: ui/playlist-fades-gain.md §3).
@@ -4471,6 +4475,17 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             crate::clip_props::reset_pitch(s, &idx);
             None
         }
+            Cmd::ClipPan(i, d) => {
+            let idx = crate::clip_props::menu_targets(s, i);
+            crate::clip_props::pan(s, &idx, d);
+            None
+        }
+        Cmd::ClipResetPan(i) => {
+            let idx = crate::clip_props::menu_targets(s, i);
+            crate::clip_props::reset_pan(s, &idx);
+            None
+        }
+
         Cmd::Handle(i, c) => crate::clip_handles::run(s, i, c),
         Cmd::AutoCrossfades => {
             let on = !s.session.project.auto_crossfades.unwrap_or(false);
